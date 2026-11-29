@@ -455,6 +455,22 @@ export function resolveCursorLayout(display: string, cur: number, curRefCurrent:
 }
 
 /**
+ * Bounds of the logical line holding `cursor`: its first character, its end (the
+ * newline itself, or the string end on the last line), and whether the cursor
+ * sits on that newline. Emacs C-a/C-e and both kill-to-line helpers below are
+ * line-scoped, so the boundaries are derived once here.
+ */
+export function lineBounds(
+  value: string,
+  cursor: number
+): { atNewline: boolean; end: number; start: number } {
+  const start = value.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1
+  const nl = value.indexOf('\n', cursor)
+
+  return { atNewline: nl === cursor, end: nl < 0 ? value.length : nl, start }
+}
+
+/**
  * Readline `unix-line-discard` (Ctrl+U / Cmd+Backspace): kill backward to
  * the start of the *current logical line*, not to the start of the whole
  * buffer. In single-line input the two are identical; in multiline input
@@ -465,7 +481,7 @@ export function resolveCursorLayout(display: string, cur: number, curRefCurrent:
  * what makes "repeat to clear across lines" work.
  */
 export function killToLineStart(value: string, cursor: number): { value: string; cursor: number } {
-  const start = value.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1
+  const { start } = lineBounds(value, cursor)
   const from = start === cursor && cursor > 0 ? start - 1 : start
 
   return { value: value.slice(0, from) + value.slice(cursor), cursor: from }
@@ -477,8 +493,8 @@ export function killToLineStart(value: string, cursor: number): { value: string;
  * repeat press joins the next line rather than doing nothing.
  */
 export function killToLineEnd(value: string, cursor: number): { value: string; cursor: number } {
-  const nl = value.indexOf('\n', cursor)
-  const to = nl < 0 ? value.length : nl === cursor ? nl + 1 : nl
+  const { atNewline, end } = lineBounds(value, cursor)
+  const to = atNewline ? end + 1 : end
 
   return { value: value.slice(0, cursor) + value.slice(to), cursor }
 }
@@ -1523,8 +1539,13 @@ export function TextInput({
       let v = vRef.current
       const mod = isActionMod(k)
       const wordMod = mod || k.meta
-      const actionHome = k.home || (!isMac && mod && inp === 'a') || isMacActionFallback(k, inp, 'a')
-      const actionEnd = k.end || (mod && inp === 'e') || isMacActionFallback(k, inp, 'e')
+      const actionHome = k.home
+      const actionEnd = k.end
+      // C-a/C-e move inside the logical line (Emacs), unlike the buffer-wide
+      // Home/End above. macOS terminals rewrite Cmd+Left/Right into C-a/C-e,
+      // where a line jump is what the user asked for too.
+      const actionLineStart = (!isMac && mod && inp === 'a') || isMacActionFallback(k, inp, 'a')
+      const actionLineEnd = (mod && inp === 'e') || isMacActionFallback(k, inp, 'e')
       const actionDeleteToStart = (mod && inp === 'u') || isMacActionFallback(k, inp, 'u')
       const actionKillToEnd = (mod && inp === 'k') || isMacActionFallback(k, inp, 'k')
       const actionDeleteWord = (mod && inp === 'w') || isMacActionFallback(k, inp, 'w')
@@ -1562,6 +1583,16 @@ export function TextInput({
         return
       } else if (actionEnd) {
         c = v.length
+        moveCursor(c, k.shift)
+
+        return
+      } else if (actionLineStart) {
+        c = lineBounds(v, c).start
+        moveCursor(c, k.shift)
+
+        return
+      } else if (actionLineEnd) {
+        c = lineBounds(v, c).end
         moveCursor(c, k.shift)
 
         return
