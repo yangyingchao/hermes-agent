@@ -565,11 +565,14 @@ def _project_trusted_dirs_from_config() -> set[Path]:
 
 
 def is_project_root_trusted(root: Path) -> bool:
-    """True when *root* is listed in ``skills.trusted_project_dirs``."""
+    """True when *root* is in ``skills.trusted_project_dirs``, or when one of those
+    entries is an ancestor of *root* — a trusted parent covers the repos below it."""
     try:
-        return Path(root).resolve() in _project_trusted_dirs_from_config()
+        resolved = Path(root).resolve()
     except OSError:
         return False
+    return any(resolved == entry or entry in resolved.parents
+               for entry in _project_trusted_dirs_from_config())
 
 
 def _candidate_project_skills_dirs(root: Path) -> list[Path]:
