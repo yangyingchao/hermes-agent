@@ -1619,11 +1619,11 @@ export function TextInput({
 
         return
       } else if (k.meta && inp === 'b') {
-        clearSel()
-        c = wordLeft(v, c)
+        // Alt+B 不拦截：不移动光标也不插入字符，交给外层终端处理。
+        return
       } else if (k.meta && inp === 'f') {
-        clearSel()
-        c = wordRight(v, c)
+        // Alt+F 同 Alt+B：不移动光标也不插入字符。
+        return
       } else if (mod && inp === 'b') {
         // Ctrl+B 退一个字符（Emacs 习惯）；按词移交给 Alt+B，别让 ctrl 也跳词。
         clearSel()
